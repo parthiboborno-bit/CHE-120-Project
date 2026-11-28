@@ -1,0 +1,134 @@
+from random import choice, uniform
+import turtle
+from freegames import vector
+
+# --- Game Settings & Theme ---
+BG_COLOR = "#121212"
+FG_COLOR = "#00FFCC"
+BALL_COLOR = "#FF3366"
+SCREEN_SIZE = 420
+PADDLE_WIDTH = 10
+PADDLE_HEIGHT = 60
+PADDLE_SPEED = 7
+BALL_SIZE = 10
+
+# --- Game State ---
+ball = vector(0, 0)
+aim = vector(0, 0)
+paddles = {1: -PADDLE_HEIGHT // 2, 2: -PADDLE_HEIGHT // 2}
+scores = {1: 0, 2: 0}
+keys_pressed = set()
+
+# --- Setup Screen & Pen ---
+screen = turtle.Screen()
+screen.setup(SCREEN_SIZE, SCREEN_SIZE)
+screen.bgcolor(BG_COLOR)
+screen.title("Sleek Pong")
+screen.tracer(False)
+
+pen = turtle.Turtle()
+pen.hideturtle()
+pen.up()
+
+
+def reset_ball(direction=1):
+    """Center the ball and launch it at a random angle."""
+    ball.x, ball.y = 0, 0
+    aim.x = uniform(3.5, 5.0) * direction
+    aim.y = uniform(2.5, 4.5) * choice([1, -1])
+
+
+def draw_rectangle(x, y, width, height, color):
+    """Draw a filled rectangle at (x, y)."""
+    pen.color(color)
+    pen.goto(x, y)
+    pen.down()
+    pen.begin_fill()
+    for _ in range(2):
+        pen.forward(width)
+        pen.left(90)
+        pen.forward(height)
+        pen.left(90)
+    pen.end_fill()
+    pen.up()
+
+
+def draw_court():
+    """Draw the center line and current scores."""
+    pen.color("#333333")
+    for y in range(-190, 200, 25):
+        pen.goto(0, y)
+        pen.down()
+        pen.goto(0, y + 12)
+        pen.up()
+
+    pen.color("#FFFFFF")
+    pen.goto(-45, 165)
+    pen.write(scores[1], align="center", font=("Courier", 24, "bold"))
+    pen.goto(45, 165)
+    pen.write(scores[2], align="center", font=("Courier", 24, "bold"))
+
+
+def update_paddles():
+    """Move paddles smoothly while keeping them inside screen bounds."""
+    max_y = (SCREEN_SIZE // 2) - PADDLE_HEIGHT - 5
+    min_y = -(SCREEN_SIZE // 2) + 5
+
+    if "w" in keys_pressed and paddles[1] < max_y:
+        paddles[1] += PADDLE_SPEED
+    if "s" in keys_pressed and paddles[1] > min_y:
+        paddles[1] -= PADDLE_SPEED
+    if "Up" in keys_pressed and paddles[2] < max_y:
+        paddles[2] += PADDLE_SPEED
+    if "Down" in keys_pressed and paddles[2] > min_y:
+        paddles[2] -= PADDLE_SPEED
+
+
+def game_loop():
+    """Main animation and physics loop (~60 FPS)."""
+    pen.clear()
+    update_paddles()
+    draw_court()
+
+    # Draw paddles
+    draw_rectangle(-200, paddles[1], PADDLE_WIDTH, PADDLE_HEIGHT, FG_COLOR)
+    draw_rectangle(190, paddles[2], PADDLE_WIDTH, PADDLE_HEIGHT, FG_COLOR)
+
+    # Move and draw ball
+    ball.move(aim)
+    pen.goto(ball.x, ball.y)
+    pen.dot(BALL_SIZE, BALL_COLOR)
+
+    # Top and bottom wall bounce
+    if ball.y <= -200 or ball.y >= 200:
+        aim.y = -aim.y
+
+    # Left paddle collision & scoring
+    if ball.x <= -185:
+        if paddles[1] <= ball.y <= paddles[1] + PADDLE_HEIGHT:
+            aim.x = abs(aim.x) * 1.05  # Slightly speed up on hit
+        elif ball.x < -210:
+            scores[2] += 1
+            reset_ball(direction=-1)
+
+    # Right paddle collision & scoring
+    if ball.x >= 185:
+        if paddles[2] <= ball.y <= paddles[2] + PADDLE_HEIGHT:
+            aim.x = -abs(aim.x) * 1.05  # Slightly speed up on hit
+        elif ball.x > 210:
+            scores[1] += 1
+            reset_ball(direction=1)
+
+    screen.update()
+    screen.ontimer(game_loop, 16)
+
+
+# --- Smooth Input Listeners ---
+screen.listen()
+for key in ["w", "s", "Up", "Down"]:
+    screen.onkeypress(lambda k=key: keys_pressed.add(k), key)
+    screen.onkeyrelease(lambda k=key: keys_pressed.discard(k), key)
+
+reset_ball(choice([1, -1]))
+game_loop()
+turtle.done()
