@@ -1,0 +1,280 @@
+from random import choice, uniform
+import sys
+import turtle
+from freegames import vector
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
+
+# --- Configuration ---
+WIDTH, HEIGHT = 480, 420
+HALF_W, HALF_H = WIDTH // 2, HEIGHT // 2
+PADDLE_W, PADDLE_H = 10, 64
+BALL_RADIUS = 6
+PLAYER_SPEED = 7.5
+MAX_BALL_SPEED = 11.0
+WINNING_SCORE = 5
+
+DIFFICULTIES = {
+    "1": ("EASY", 3.4, 24, "#50DC8C"),
+    "2": ("MEDIUM", 4.8, 12, "#FFBE32"),
+    "3": ("HARD", 6.4, 4, "#FF506E"),
+}
+
+COLORS = {
+    "bg": "#121216",
+    "player": "#00FFCC",
+    "ai": "#FFAA00",
+    "ball": "#FF3366",
+    "line": "#2D303A",
+    "text": "#F5F5F5",
+    "muted": "#8C91A0",
+}
+
+
+class PongTurtle:
+    def __init__(self):
+        self.screen = turtle.Screen()
+        self.screen.setup(WIDTH, HEIGHT)
+        self.screen.bgcolor(COLORS["bg"])
+        self.screen.title("Pong — Turtle Edition")
+        self.screen.tracer(False)
+
+        # Separate pens: bg_pen draws static elements once; game_pen handles fast frame updates
+        self.bg_pen = self._make_pen()
+        self.game_pen = self._make_pen()
+
+        self.state = "MENU"
+        self.diff_key = "2"
+        self.keys = set()
+        self.scores = [0, 0]
+        self.paddles = [-PADDLE_H / 2, -PADDLE_H / 2]
+        self.ball = vector(0, 0)
+        self.aim = vector(0, 0)
+
+        self._bind_inputs()
+        self._show_menu()
+
+    @staticmethod
+    def _make_pen():
+        pen = turtle.Turtle()
+        pen.hideturtle()
+        pen.up()
+        return pen
+
+    def _bind_inputs(self):
+        self.screen.listen()
+        for key in ("w", "W", "s", "S", "Up", "Down"):
+            self.screen.onkeypress(lambda k=key.lower(): self.keys.add(k), key)
+            self.screen.onkeyrelease(lambda k=key.lower(): self.keys.discard(k), key)
+
+        for key in DIFFICULTIES:
+            self.screen.onkeypress(lambda k=key: self._on_diff_select(k), key)
+
+        self.screen.onkeypress(self._on_restart, "r")
+        self.screen.onkeypress(self._on_restart, "R")
+        self.screen.onkeypress(self._on_menu_key, "m")
+        self.screen.onkeypress(self._on_menu_key, "M")
+
+    def _on_diff_select(self, key):
+        if self.state == "MENU":
+            self.start_match(key)
+
+    def _on_restart(self):
+        if self.state == "GAME_OVER":
+            self.start_match(self.diff_key)
+
+    def _on_menu_key(self):
+        if self.state == "GAME_OVER":
+            self._show_menu()
+
+    def _play_sound(self, event):
+        if winsound:
+            aliases = {
+                "paddle": "SystemAsterisk",
+                "wall": "SystemDefault",
+                "score": "SystemHand",
+                "win": "SystemExclamation",
+            }
+            alias = aliases.get(event)
+            if alias:
+                winsound.PlaySound(alias, winsound.SND_ALIAS | winsound.SND_ASYNC)
+        else:
+            sys.stdout.write("\a")
+            sys.stdout.flush()
+
+    def _show_menu(self):
+        self.state = "MENU"
+        self.game_pen.clear()
+        self.bg_pen.clear()
+
+        self.bg_pen.color(COLORS["player"])
+        self.bg_pen.goto(0, 95)
+        self.bg_pen.write("PONG", align="center", font=("Courier", 34, "bold"))
+
+        self.bg_pen.color(COLORS["muted"])
+        self.bg_pen.goto(0, 58)
+        self.bg_pen.write("SELECT Automated Opponent DIFFICULTY", align="center", font=("Courier", 12, "normal"))
+
+        for idx, (key, (name, _, _, color)) in enumerate(DIFFICULTIES.items()):
+            self.bg_pen.color(color)
+            self.bg_pen.goto(0, 10 - idx * 36)
+            self.bg_pen.write(f"[{key}]  {name}", align="center", font=("Courier", 16, "bold"))
+
+        self.bg_pen.color(COLORS["muted"])
+        self.bg_pen.goto(0, -HALF_H + 25)
+        self.bg_pen.write(
+            f"W/S or Up/Down to Move  |  First to {WINNING_SCORE}",
+            align="center",
+            font=("Courier", 10, "normal"),
+        )
+        self.screen.update()
+
+    def _draw_static_court(self):
+        """Draw the center line and difficulty badge once per match."""
+        self.bg_pen.clear()
+        self.bg_pen.color(COLORS["line"])
+        for y in range(-HALF_H + 15, HALF_H, 24):
+            self.bg_pen.goto(0, y)
+            self.bg_pen.down()
+            self.bg_pen.goto(0, y + 12)
+            self.bg_pen.up()
+
+        name, _, _, color = DIFFICULTIES[self.diff_key]
+        self.bg_pen.color(color)
+        self.bg_pen.goto(HALF_W - 14, -HALF_H + 12)
+        self.bg_pen.write(f"Automated Opponent: {name}", align="right", font=("Courier", 10, "bold"))
+
+    def start_match(self, diff_key):
+        self.diff_key = diff_key
+        self.scores = [0, 0]
+        self.paddles = [-PADDLE_H / 2, -PADDLE_H / 2]
+        self.state = "PLAYING"
+        self._draw_static_court()
+        self._serve_ball(choice([1, -1]))
+
+    def _serve_ball(self, direction):
+        self.ball.x, self.ball.y = 0, 0
+        self.aim.x = uniform(4.2, 5.4) * direction
+        self.aim.y = uniform(2.4, 4.0) * choice([1, -1])
+
+    def _draw_rect(self, x, y, w, h, color):
+        self.game_pen.color(color)
+        self.game_pen.goto(x, y)
+        self.game_pen.down()
+        self.game_pen.begin_fill()
+        for _ in range(2):
+            self.game_pen.forward(w)
+            self.game_pen.left(90)
+            self.game_pen.forward(h)
+            self.game_pen.left(90)
+        self.game_pen.end_fill()
+        self.game_pen.up()
+
+    def _update_paddles(self):
+        max_y = HALF_H - PADDLE_H - 6
+        min_y = -HALF_H + 6
+
+        # Player movement
+        dy = (("w" in self.keys or "up" in self.keys) - ("s" in self.keys or "down" in self.keys)) * PLAYER_SPEED
+        if dy:
+            self.paddles[0] = max(min_y, min(max_y, self.paddles[0] + dy))
+
+        # AI tracking
+        _, ai_speed, zone, _ = DIFFICULTIES[self.diff_key]
+        if self.aim.x > 0:
+            diff_y = self.ball.y - (self.paddles[1] + PADDLE_H * 0.5)
+            if abs(diff_y) > zone:
+                step = ai_speed if diff_y > 0 else -ai_speed
+                self.paddles[1] = max(min_y, min(max_y, self.paddles[1] + step))
+
+    def _handle_collisions(self):
+        left_x = -HALF_W + 20
+        right_x = HALF_W - 20 - PADDLE_W
+
+        # Top & bottom walls
+        if self.ball.y <= -HALF_H + BALL_RADIUS:
+            self.ball.y = -HALF_H + BALL_RADIUS
+            self.aim.y = abs(self.aim.y)
+            self._play_sound("wall")
+        elif self.ball.y >= HALF_H - BALL_RADIUS:
+            self.ball.y = HALF_H - BALL_RADIUS
+            self.aim.y = -abs(self.aim.y)
+            self._play_sound("wall")
+
+        # Left paddle (Player)
+        if self.aim.x < 0 and self.ball.x - BALL_RADIUS <= left_x + PADDLE_W:
+            if self.paddles[0] - BALL_RADIUS <= self.ball.y <= self.paddles[0] + PADDLE_H + BALL_RADIUS:
+                self.ball.x = left_x + PADDLE_W + BALL_RADIUS
+                offset = (self.ball.y - (self.paddles[0] + PADDLE_H * 0.5)) / (PADDLE_H * 0.5)
+                self.aim.x = min(MAX_BALL_SPEED, abs(self.aim.x) * 1.05)
+                self.aim.y = offset * 5.5
+                self._play_sound("paddle")
+            elif self.ball.x < -HALF_W:
+                self._score_point(1, serve_dir=-1)
+
+        # Right paddle (Automated Opponent)
+        elif self.aim.x > 0 and self.ball.x + BALL_RADIUS >= right_x:
+            if self.paddles[1] - BALL_RADIUS <= self.ball.y <= self.paddles[1] + PADDLE_H + BALL_RADIUS:
+                self.ball.x = right_x - BALL_RADIUS
+                offset = (self.ball.y - (self.paddles[1] + PADDLE_H * 0.5)) / (PADDLE_H * 0.5)
+                self.aim.x = -min(MAX_BALL_SPEED, abs(self.aim.x) * 1.05)
+                self.aim.y = offset * 5.5
+                self._play_sound("paddle")
+            elif self.ball.x > HALF_W:
+                self._score_point(0, serve_dir=1)
+
+    def _score_point(self, idx, serve_dir):
+        self.scores[idx] += 1
+        if self.scores[idx] >= WINNING_SCORE:
+            self.state = "GAME_OVER"
+            self._play_sound("win")
+        else:
+            self._play_sound("score")
+            self._serve_ball(serve_dir)
+
+    def _draw_frame(self):
+        self.game_pen.clear()
+
+        # Scores
+        self.game_pen.color(COLORS["text"])
+        self.game_pen.goto(-50, HALF_H - 45)
+        self.game_pen.write(self.scores[0], align="center", font=("Courier", 24, "bold"))
+        self.game_pen.goto(50, HALF_H - 45)
+        self.game_pen.write(self.scores[1], align="center", font=("Courier", 24, "bold"))
+
+        # Paddles
+        self._draw_rect(-HALF_W + 20, self.paddles[0], PADDLE_W, PADDLE_H, COLORS["player"])
+        self._draw_rect(HALF_W - 20 - PADDLE_W, self.paddles[1], PADDLE_W, PADDLE_H, COLORS["ai"])
+
+        if self.state == "PLAYING":
+            self.game_pen.goto(self.ball.x, self.ball.y)
+            self.game_pen.dot(BALL_RADIUS * 2, COLORS["ball"])
+        elif self.state == "GAME_OVER":
+            won = self.scores[0] >= WINNING_SCORE
+            self.game_pen.color(COLORS["player"] if won else COLORS["ai"])
+            self.game_pen.goto(0, 18)
+            self.game_pen.write("YOU WIN!" if won else "AI WINS!", align="center", font=("Courier", 28, "bold"))
+
+            self.game_pen.color(COLORS["text"])
+            self.game_pen.goto(0, -18)
+            self.game_pen.write("[R] Rematch  |  [M] Menu", align="center", font=("Courier", 13, "bold"))
+
+    def run(self):
+        if self.state in ("PLAYING", "GAME_OVER"):
+            if self.state == "PLAYING":
+                self._update_paddles()
+                self.ball.move(self.aim)
+                self._handle_collisions()
+            self._draw_frame()
+            self.screen.update()
+
+        self.screen.ontimer(self.run, 16)
+
+
+if __name__ == "__main__":
+    game = PongTurtle()
+    game.run()
+    turtle.done()
