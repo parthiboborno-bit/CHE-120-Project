@@ -1,0 +1,125 @@
+"""Pong, classic arcade game.
+
+Exercises
+
+1. Change the colors.
+2. What is the frame rate? Make it faster or slower.
+3. Change the speed of the ball.
+4. Change the size of the paddles.
+5. Change how the ball bounces off walls.
+6. How would you add a computer player?
+6. Add a second ball.
+"""
+
+# CHE 120 Project - Pong Game
+# Group Members:
+# Xiang Li (XL)
+# Original Source: Free Python Games by Grant Jenks
+# https://grantjenks.com/docs/freegames/pong.html
+
+
+# XL: These are the tools used to make the game.
+from random import choice, random
+from turtle import *
+from freegames import vector
+
+
+# XL: This gives the ball a random starting speed and direction.
+def value():
+    """Randomly generate value between (-5, -3) or (3, 5)."""
+    return (3 + random() * 2) * choice([1, -1])
+
+
+# XL: The ball starts in the middle, and both paddles start at position 0.
+ball = vector(0, 0)
+aim = vector(value(), value())
+state = {1: 0, 2: 0}
+
+
+# XL: This changes the position of a paddle when a key is pressed.
+def move(player, change):
+    """Move player position by change."""
+    state[player] += change
+
+
+# XL: This function draws the rectangular paddles.
+def rectangle(x, y, width, height):
+    """Draw rectangle at (x, y) with given width and height."""
+    up()
+    goto(x, y)
+    down()
+    begin_fill()
+
+    # XL: The loop draws all four sides of the rectangle.
+    for count in range(2):
+        forward(width)
+        left(90)
+        forward(height)
+        left(90)
+
+    end_fill()
+
+
+# XL: This is the main part of the game. It draws the paddles and moves the ball.
+def draw():
+    """Draw game and move pong ball."""
+    clear()
+    rectangle(-200, state[1], 10, 50)
+    rectangle(190, state[2], 10, 50)
+
+    # XL: Move the ball and find its new position.
+    ball.move(aim)
+    x = ball.x
+    y = ball.y
+
+    # XL: Draw the ball at its new position.
+    up()
+    goto(x, y)
+    dot(10)
+    update()
+
+    # XL: The ball changes direction when it hits the top or bottom wall.
+    if y < -200 or y > 200:
+        aim.y = -aim.y
+
+    # XL: Check if the ball hits the left paddle.
+    if x < -185:
+        low = state[1]
+        high = state[1] + 50
+
+        if low <= y <= high:
+            aim.x = -aim.x
+        else:
+            # XL: The game stops updating if the player misses the ball.
+            return
+
+    # XL: The same check is used for the right paddle.
+    if x > 185:
+        low = state[2]
+        high = state[2] + 50
+
+        if low <= y <= high:
+            aim.x = -aim.x
+        else:
+            return
+
+    # XL: Keep updating the game every 50 milliseconds.
+    ontimer(draw, 50)
+
+
+# XL: Set the size and position of the game window.
+setup(420, 420, 370, 0)
+hideturtle()
+tracer(False)
+
+# XL: These keys are used to move the two paddles.
+# W and S are for the left player. I and K are for the right player.
+listen()
+onkey(lambda: move(1, 20), 'w')
+onkey(lambda: move(1, -20), 's')
+onkey(lambda: move(2, 20), 'i')
+onkey(lambda: move(2, -20), 'k')
+
+# XL: Start the game and keep the window open.
+draw()
+done()
