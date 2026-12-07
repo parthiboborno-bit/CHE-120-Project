@@ -1,0 +1,221 @@
+from random import choice, uniform
+import sys
+import turtle
+from freegames import vector
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
+
+# --- Game Configuration ---
+WIDTH, HEIGHT = 460, 420
+PADDLE_W, PADDLE_H = 10, 64
+BALL_RADIUS = 6
+PLAYER_SPEED = 7.5
+AI_SPEED = 4.4
+MAX_BALL_SPEED = 11.0
+WINNING_SCORE = 5
+
+COLORS = {
+    "bg": "#121212",
+    "player": "#00FFCC",
+    "ai": "#FFAA00",
+    "ball": "#FF3366",
+    "line": "#2E2E2E",
+    "text": "#FFFFFF",
+    "subtext": "#999999",
+}
+
+
+class PongGame:
+    def __init__(self):
+        self.screen = turtle.Screen()
+        self.screen.setup(WIDTH, HEIGHT)
+        self.screen.bgcolor(COLORS["bg"])
+        self.screen.title("Pong — 1P vs AI")
+        self.screen.tracer(False)
+
+        self.pen = turtle.Turtle()
+        self.pen.hideturtle()
+        self.pen.up()
+
+        self.keys = set()
+        self.ball = vector(0, 0)
+        self.aim = vector(0, 0)
+        self.reset_match()
+        self.bind_inputs()
+
+    def reset_match(self):
+        """Reset scores, positions, and game state for a new match."""
+        self.scores = {1: 0, 2: 0}
+        self.paddles = {1: -PADDLE_H / 2, 2: -PADDLE_H / 2}
+        self.game_over = False
+        self.serve_ball(choice([1, -1]))
+
+    def serve_ball(self, direction):
+        """Center the ball and launch it toward the given direction."""
+        self.ball.x, self.ball.y = 0, 0
+        self.aim.x = uniform(4.0, 5.2) * direction
+        self.aim.y = uniform(2.2, 4.0) * choice([1, -1])
+
+    def play_sound(self, event):
+        """Trigger lightweight, non-blocking sound effects."""
+        if winsound:
+            # Uses standard system aliases asynchronously to avoid frame drops
+            sounds = {
+                "paddle": "SystemAsterisk",
+                "wall": "SystemDefault",
+                "score": "SystemHand",
+                "win": "SystemExclamation",
+            }
+            alias = sounds.get(event)
+            if alias:
+                winsound.PlaySound(alias, winsound.SND_ALIAS | winsound.SND_ASYNC)
+        else:
+            sys.stdout.write("\a")
+            sys.stdout.flush()
+
+    def bind_inputs(self):
+        """Register smooth key hold listeners and restart controls."""
+        self.screen.listen()
+        for key in ["w", "W", "s", "S", "Up", "Down"]:
+            self.screen.onkeypress(lambda k=key.lower(): self.keys.add(k), key)
+            self.screen.onkeyrelease(lambda k=key.lower(): self.keys.discard(k), key)
+
+        self.screen.onkeypress(self.handle_restart, "r")
+        self.screen.onkeypress(self.handle_restart, "R")
+
+    def handle_restart(self):
+        if self.game_over:
+            self.reset_match()
+
+    def draw_rect(self, x, y, w, h, color):
+        self.pen.color(color)
+        self.pen.goto(x, y)
+        self.pen.down()
+        self.pen.begin_fill()
+        for _ in range(2):
+            self.pen.forward(w)
+            self.pen.left(90)
+            self.pen.forward(h)
+            self.pen.left(90)
+        self.pen.end_fill()
+        self.pen.up()
+
+    def draw_hud(self):
+        """Draw the center court line and scoreboard."""
+        half_h = HEIGHT // 2
+        self.pen.color(COLORS["line"])
+        for y in range(-half_h + 15, half_h, 24):
+            self.pen.goto(0, y)
+            self.pen.down()
+            self.pen.goto(0, y + 12)
+            self.pen.up()
+
+        self.pen.color(COLORS["text"])
+        self.pen.goto(-50, half_h - 45)
+        self.pen.write(self.scores[1], align="center", font=("Courier", 24, "bold"))
+        self.pen.goto(50, half_h - 45)
+        self.pen.write(self.scores[2], align="center", font=("Courier", 24, "bold"))
+
+    def draw_game_over(self):
+        winner = "YOU WIN!" if self.scores[1] >= WINNING_SCORE else "AI WINS!"
+        self.pen.color(COLORS["text"])
+        self.pen.goto(0, 15)
+        self.pen.write(winner, align="center", font=("Courier", 28, "bold"))
+
+        self.pen.color(COLORS["subtext"])
+        self.pen.goto(0, -20)
+        self.pen.write("Press 'R' to Play Again", align="center", font=("Courier", 14, "normal"))
+
+    def update_paddles(self):
+        max_y = (HEIGHT / 2) - PADDLE_H - 6
+        min_y = -(HEIGHT / 2) + 6
+
+        # Player 1 movement
+        if ("w" in self.keys or "up" in self.keys) and self.paddles[1] < max_y:
+            self.paddles[1] = min(max_y, self.paddles[1] + PLAYER_SPEED)
+        if ("s" in self.keys or "down" in self.keys) and self.paddles[1] > min_y:
+            self.paddles[1] = max(min_y, self.paddles[1] - PLAYER_SPEED)
+
+        # Automated Opponent movement (tracks ball when approaching right side)
+        ai_center = self.paddles[2] + (PADDLE_H / 2)
+        if self.aim.x > 0:
+            if ai_center < self.ball.y - 8 and self.paddles[2] < max_y:
+                self.paddles[2] = min(max_y, self.paddles[2] + AI_SPEED)
+            elif ai_center > self.ball.y + 8 and self.paddles[2] > min_y:
+                self.paddles[2] = max(min_y, self.paddles[2] - AI_SPEED)
+
+    def handle_collisions(self):
+        half_w = WIDTH / 2
+        half_h = HEIGHT / 2
+        left_x = -half_w + 20
+        right_x = half_w - 20 - PADDLE_W
+
+        # Top / bottom wall bounce
+        if self.ball.y <= -half_h + BALL_RADIUS:
+            self.ball.y = -half_h + BALL_RADIUS
+            self.aim.y = abs(self.aim.y)
+            self.play_sound("wall")
+        elif self.ball.y >= half_h - BALL_RADIUS:
+            self.ball.y = half_h - BALL_RADIUS
+            self.aim.y = -abs(self.aim.y)
+            self.play_sound("wall")
+
+        # Left paddle (Player) hit or miss
+        if self.aim.x < 0 and self.ball.x - BALL_RADIUS <= left_x + PADDLE_W:
+            if self.paddles[1] - BALL_RADIUS <= self.ball.y <= self.paddles[1] + PADDLE_H + BALL_RADIUS:
+                hit_offset = (self.ball.y - (self.paddles[1] + PADDLE_H / 2)) / (PADDLE_H / 2)
+                self.aim.x = min(MAX_BALL_SPEED, abs(self.aim.x) * 1.05)
+                self.aim.y = hit_offset * 5.5
+                self.play_sound("paddle")
+            elif self.ball.x < -half_w:
+                self.score_point(2, serve_dir=-1)
+
+        # Right paddle (AI) hit or miss
+        if self.aim.x > 0 and self.ball.x + BALL_RADIUS >= right_x:
+            if self.paddles[2] - BALL_RADIUS <= self.ball.y <= self.paddles[2] + PADDLE_H + BALL_RADIUS:
+                hit_offset = (self.ball.y - (self.paddles[2] + PADDLE_H / 2)) / (PADDLE_H / 2)
+                self.aim.x = -min(MAX_BALL_SPEED, abs(self.aim.x) * 1.05)
+                self.aim.y = hit_offset * 5.5
+                self.play_sound("paddle")
+            elif self.ball.x > half_w:
+                self.score_point(1, serve_dir=1)
+
+    def score_point(self, player, serve_dir):
+        self.scores[player] += 1
+        if self.scores[player] >= WINNING_SCORE:
+            self.game_over = True
+            self.play_sound("win")
+        else:
+            self.play_sound("score")
+            self.serve_ball(serve_dir)
+
+    def run(self):
+        self.pen.clear()
+        self.draw_hud()
+
+        left_x = -(WIDTH / 2) + 20
+        right_x = (WIDTH / 2) - 20 - PADDLE_W
+        self.draw_rect(left_x, self.paddles[1], PADDLE_W, PADDLE_H, COLORS["player"])
+        self.draw_rect(right_x, self.paddles[2], PADDLE_W, PADDLE_H, COLORS["ai"])
+
+        if self.game_over:
+            self.draw_game_over()
+        else:
+            self.update_paddles()
+            self.ball.move(self.aim)
+            self.handle_collisions()
+
+            self.pen.goto(self.ball.x, self.ball.y)
+            self.pen.dot(BALL_RADIUS * 2, COLORS["ball"])
+
+        self.screen.update()
+        self.screen.ontimer(self.run, 16)
+
+
+if __name__ == "__main__":
+    game = PongGame()
+    game.run()
+    turtle.done()
