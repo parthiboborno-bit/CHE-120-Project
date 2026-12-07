@@ -182,7 +182,7 @@ class PongTurtle:
         if dy:
             self.paddles[0] = max(min_y, min(max_y, self.paddles[0] + dy))
 
-        # AI tracking
+        # Automated Opponent tracking
         _, ai_speed, zone, _ = DIFFICULTIES[self.diff_key]
         if self.aim.x > 0:
             diff_y = self.ball.y - (self.paddles[1] + PADDLE_H * 0.5)
@@ -256,7 +256,7 @@ class PongTurtle:
             won = self.scores[0] >= WINNING_SCORE
             self.game_pen.color(COLORS["player"] if won else COLORS["ai"])
             self.game_pen.goto(0, 18)
-            self.game_pen.write("YOU WIN!" if won else "AI WINS!", align="center", font=("Courier", 28, "bold"))
+            self.game_pen.write("YOU WIN!" if won else "Automated Opponent WINS!", align="center", font=("Courier", 28, "bold"))
 
             self.game_pen.color(COLORS["text"])
             self.game_pen.goto(0, -18)
